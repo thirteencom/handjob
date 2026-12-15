@@ -73,7 +73,7 @@ def trial(hand, sid, start, target, dwell):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", default="COM10")
+    ap.add_argument("--port", default="COM19")
     ap.add_argument("--joint", default="index")
     ap.add_argument("--torque", type=int, default=400)
     ap.add_argument("--mode", choices=["lever", "software"], default="software")

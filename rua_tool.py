@@ -19,7 +19,7 @@
 #
 # 作为模块：
 #   from rua_tool import RuaTool
-#   t = RuaTool("COM10", torque=400, baseline="runs/rua_baseline_xxx.json")
+#   t = RuaTool("COM19", torque=400, baseline="runs/rua_baseline_xxx.json")
 #   print(t.close_to("index", 0.30))
 
 import os
@@ -39,7 +39,7 @@ REACHED_TOL = 40
 
 
 class RuaTool:
-    def __init__(self, port="COM10", torque=400, baseline=None, joint="index",
+    def __init__(self, port="COM19", torque=400, baseline=None, joint="index",
                  verbose=False, drop_first=False):
         self.joint = joint
         self.sid = NAME2ID[joint]
@@ -240,7 +240,7 @@ class RuaTool:
 def main():
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", default="COM10")
+    ap.add_argument("--port", default="COM19")
     ap.add_argument("--joint", default="index")
     ap.add_argument("--torque", type=int, default=400)
     ap.add_argument("--depth", type=float, default=0.30)

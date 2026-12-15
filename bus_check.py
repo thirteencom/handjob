@@ -7,7 +7,7 @@
 #   py -3.12 bus_check.py                 # 扫一次 + 读每个舵机的电压/温度/电流，给出诊断
 #   py -3.12 bus_check.py --watch         # 每 2 秒扫一次，只在结果变化时打印
 #                                         # 边扫边逐个晃动/按压接头，哪个接头一动结果就变，就是它
-#   py -3.12 bus_check.py --port COM10
+#   py -3.12 bus_check.py --port COM19
 # 退出码：7 个舵机全部在线返回 0，否则返回 1（可以放在其他脚本前面当门禁）
 # 关掉其他占用串口的程序（包括串口监视器）。
 
@@ -213,7 +213,7 @@ def watch(p, period=2.0):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", default="COM10")
+    ap.add_argument("--port", default="COM19")
     ap.add_argument("--baud", type=int, default=921600)
     ap.add_argument("--watch", action="store_true")
     a = ap.parse_args()
