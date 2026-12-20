@@ -15,12 +15,7 @@ import math
 import time
 from collections import deque
 
-import cv2
-import mediapipe as mp
-import serial
-
-from camera_rgbd import Gemini2Camera
-from hand_3d import lift_landmarks, compute_features
+# 可复用的映射函数保持纯 Python；相机 / MediaPipe 依赖在运行入口加载。
 
 SERIAL_PORT = "COM14"
 SEND_INTERVAL = 0.03
@@ -307,6 +302,15 @@ def pinch_from_ratio(ratio, open_v=None, closed_v=None):
     return max(0.0, (p - PINCH_DEADZONE) / (1.0 - PINCH_DEADZONE))
 
 
+def reset_mapping():
+    """重新开始视觉/跟随时清除历史信号，不保留上一只手的吸附状态。"""
+    DEBUG.clear()
+    for name in FINGERS:
+        SNAP_STATE[name] = False
+        CURL_HIST[name].clear()
+        PINCH_HIST[name].clear()
+
+
 def main():
     global ser, saved
     ap = argparse.ArgumentParser()
@@ -319,6 +323,12 @@ def main():
     ap.add_argument("--torque", type=int, default=FOLLOW_TORQUE)
     ap.add_argument("--speed", type=int, default=FOLLOW_SPEED)
     args = ap.parse_args()
+    import cv2
+    import mediapipe as mp
+    import serial
+    from camera_rgbd import Gemini2Camera
+    from hand_3d import lift_landmarks, compute_features
+
     if args.headless:
         args.dry_run = True
 

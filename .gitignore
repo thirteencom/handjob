@@ -1,11 +1,19 @@
-# frontend
+# Python environments and caches
+.venv*/
+__pycache__/
+*.py[cod]
+
+# Frontend generated files
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/docs/_check-*.png
+frontend/docs/_*.log
 
-# python / ide
-__pycache__/
-*.pyc
+# Machine-local calibration snapshots / serial transcripts
+/Log/
+
+# Editors / OS
 .idea/
 .vscode/
 .DS_Store

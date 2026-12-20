@@ -1,22 +1,34 @@
 # 灵巧手项目工作 README（阶段交接）
 
-## 只想启动摄像头识别网页？
+## 启动网页 + Python 灵巧手联合界面
 
-网页位于 **`feat/gesture-folloe-3d` 分支的 `frontend/`**，可独立运行，不需要 Python、串口或机械手，不会驱动硬件。
+网页显示 Python 的相机画面和识别结果，可操作原有映射程序，不再重复占用摄像头。代码位于 **`feat/gesture-folloe-3d` 分支**；需要 Node.js 22，以及原项目可用的 Python 3.12 环境。新电脑请先按 [完整安装说明](frontend/README.md) 创建 `.venv-web` 并安装依赖。
 
-```bash
-git clone --branch feat/gesture-folloe-3d --single-branch https://github.com/thirteencom/handjob.git
-cd handjob/frontend
-npm ci
-npm run dev
+在项目根目录构建网页并启动仅视觉模式：
+
+```powershell
+cd frontend
+npm.cmd ci
+npm.cmd run build
+cd ..
+.\.venv-web\Scripts\python.exe gesture_follow\web_server.py
 ```
 
-先安装 Node.js（推荐 22 LTS），再用 Chrome / Edge 打开终端显示的 Local 地址（通常为 `http://localhost:5173/`），点击「开启摄像头」并允许权限，即可显示实时画面和手部骨架。
+打开 **http://127.0.0.1:8765/**，点击「开启视觉」。默认仅视觉，不连接串口、不驱动机械手。
 
-**完整新手说明、ZIP 下载方式和常见问题：[frontend/README.md](frontend/README.md)。**
+确认当前硬件、固件、标定和动力切断手段后，停止上面的服务，再运行真机入口：
 
-以下内容为原有硬件项目的阶段交接，运行网页不需要执行下面的硬件操作。
+```powershell
+.\.venv-web\Scripts\python.exe gesture_follow\web_server.py --allow-motion --port 8766
+```
 
+打开 **http://127.0.0.1:8766/**，依次开启视觉、连接实际串口、手动启动跟随。网页默认 `tor=300`、`spd=800`，与原脚本一致；已移除网页额外添加的持续 20-count 限步，保留原算法滤波与目标死区，串口完整回复立即返回，不再固定空等。
+
+**不要同时运行两个服务占用同一台相机。停止下发不关断扭矩，不是硬件急停。** 无硬件时可用 `--demo` 检查界面，模拟画面明确标注且禁止运动；不是实际相机或真机验收。全局 `py -3.12` 只有安装了全部依赖时才能替代上面的独立环境解释器。
+
+**安装 Python 依赖、首次启动、真机接入和安全边界：[frontend/README.md](frontend/README.md)。**
+
+以下为原有硬件项目的阶段交接，未被本次网页接入所替代。当前硬件是否修复仍需实物验收；软件测试不能证明真机安全。
 
 ---
 

@@ -1,0 +1,8 @@
+# 网页联动版使用的 Python 3.12 核心依赖。
+# Orbbec SDK 有已知 numpy 元数据冲突，见 frontend/README.md 单独安装步骤。
+numpy==1.26.4
+opencv-contrib-python==4.11.0.86
+mediapipe==0.10.21
+pyserial==3.5
+jax==0.4.35
+jaxlib==0.4.35
