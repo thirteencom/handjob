@@ -1,0 +1,11 @@
+# frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# python / ide
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+.DS_Store
