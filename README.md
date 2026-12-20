@@ -1,5 +1,25 @@
 # 灵巧手项目工作 README（阶段交接）
 
+## 只想启动摄像头识别网页？
+
+网页位于 **`feat/gesture-folloe-3d` 分支的 `frontend/`**，可独立运行，不需要 Python、串口或机械手，不会驱动硬件。
+
+```bash
+git clone --branch feat/gesture-folloe-3d --single-branch https://github.com/thirteencom/handjob.git
+cd handjob/frontend
+npm ci
+npm run dev
+```
+
+先安装 Node.js（推荐 22 LTS），再用 Chrome / Edge 打开终端显示的 Local 地址（通常为 `http://localhost:5173/`），点击「开启摄像头」并允许权限，即可显示实时画面和手部骨架。
+
+**完整新手说明、ZIP 下载方式和常见问题：[frontend/README.md](frontend/README.md)。**
+
+以下内容为原有硬件项目的阶段交接，运行网页不需要执行下面的硬件操作。
+
+
+---
+
 更新日期：2026-12-14  
 工作目录：`C:\Users\Administrator\Desktop\produce`  
 文档目的：保留实际硬件、代码入口、故障证据和恢复步骤，避免后续接手重复走错路线。
