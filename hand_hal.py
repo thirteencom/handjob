@@ -123,25 +123,30 @@ class SerialHand:
 
     # ---------- 标定 ----------
     def _load_calibration(self):
-        self._drain()
-        self._cmd("list")
-        t0 = time.time()
-        while time.time() - t0 < 3.0 and len(self.cal) < len(JOINTS):
-            try:
-                line = self._q.get(timeout=0.1)
-            except queue.Empty:
-                continue
-            m = re.match(r"ID (\d+) saved: start=(-?\d+) middle=(-?\d+) end=(-?\d+)", line)
-            if not m:
-                continue
-            i = int(m.group(1))
-            if i >= len(JOINTS):
-                continue          # 固件会多打一行 ID 7
-            start, end = int(m.group(2)), int(m.group(4))
-            # 未标定时固件打印 start=0 end=0，视为无效
-            if start == 0 and end == 0:
-                continue
-            self.cal[i] = (start, end)
+        # 上电瞬间偶尔会丢行（实测 12/22 第一次只读到 5/7，重发 list 就 7/7），所以重试一次
+        for attempt in range(2):
+            self.cal = {}
+            self._drain()
+            self._cmd("list")
+            t0 = time.time()
+            while time.time() - t0 < 3.0 and len(self.cal) < len(JOINTS):
+                try:
+                    line = self._q.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                m = re.match(r"ID (\d+) saved: start=(-?\d+) middle=(-?\d+) end=(-?\d+)", line)
+                if not m:
+                    continue
+                i = int(m.group(1))
+                if i >= len(JOINTS):
+                    continue          # 固件会多打一行 ID 7
+                start, end = int(m.group(2)), int(m.group(4))
+                # 未标定时固件打印 start=0 end=0，视为无效
+                if start == 0 and end == 0:
+                    continue
+                self.cal[i] = (start, end)
+            if len(self.cal) >= len(JOINTS):
+                break
         if self.verbose:
             print(f"[hand_hal] 标定读取 {len(self.cal)}/{len(JOINTS)}：{self.cal}")
 

@@ -129,7 +129,8 @@ def read_win(p, i):
     m = CUR_RE.search(txt)
     if m:
         c = int(m.group(1))
-        rec["cur"] = c if c >= 0 else None
+        # 固件约定 -1 表示读失败；负电流是有效读数（舵机出力方向：位置低于目标时电流为负）
+        rec["cur"] = None if c == -1 else c
     return rec
 
 
