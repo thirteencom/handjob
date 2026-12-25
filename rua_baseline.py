@@ -52,10 +52,12 @@ def read_settled(hand, sid, dwell, sample_dt):
         if t >= dwell:
             break
         r = hand._read_win(sid, timeout=0.4)
-        if r and r.get("cur") is not None and r["cur"] > 0:
+        # 电流符号 = 舵机出力方向：食指(起点>终点)为正，中指(起点<终点)为负；
+        # 只有 -1 是固件的读失败哨兵。取绝对值，基线和判据都用幅度。
+        if r and r.get("cur") is not None and r["cur"] != -1:
             if t >= dwell * 0.6:          # 丢掉前 60%，等舵机稳定
                 pos.append(r["pos"])
-                cur.append(r["cur"])
+                cur.append(abs(r["cur"]))
                 if r.get("temp") is not None and 0 < r["temp"] < 120:
                     temp.append(r["temp"])
         time.sleep(sample_dt)
@@ -83,7 +85,7 @@ def one_depth(hand, sid, start, span, depth, dwell, reps, rest):
         if not cur:
             rows.append({"rep": rep, "depth": depth, "target": target,
                          "pos": None, "err": None, "cur": None, "temp": None,
-                         "n": 0, "saturated": None})
+                         "n": 0})
             continue
         p = st.median(pos) if pos else None
         rows.append({

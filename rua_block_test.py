@@ -51,9 +51,9 @@ def read_settled(hand, sid, dwell):
     while time.time() - t0 < dwell:
         t = time.time() - t0
         r = hand._read_win(sid, timeout=0.4)
-        if r and r.get("cur") is not None and r["cur"] > 0 and t >= dwell * 0.5:
+        if r and r.get("cur") is not None and r["cur"] != -1 and t >= dwell * 0.5:
             pos.append(r["pos"])
-            cur.append(r["cur"])
+            cur.append(abs(r["cur"]))
             if r.get("temp") is not None and 0 < r["temp"] < 120:
                 temp.append(r["temp"])
         time.sleep(0.06)
