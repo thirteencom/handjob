@@ -37,8 +37,13 @@ UNCERTAIN_FRAC = 0.85
 REST_CUR = 100
 # 位置判"还在起点"的容差（实测静息位置距起点 6–8 counts）
 POS_AT_START = 20
-# 到位判据：误差 ≤ 这个 counts 视为到位（hand_hal 默认 tol=80，这里更严）
+# 到位判据（旧）：误差 ≤ 这个 counts 视为到位（hand_hal 默认 tol=80，这里更严）
+# 只作为"该档没有基线误差"时的兜底
 REACHED_TOL = 40
+# 到位判据（新）：实测误差与该档空载误差之差 ≤ REACHED_DEV 才算到位。
+# 空载误差随深度线性增长（0.30 档 −24、0.60 档 −48），固定容差 40 在 0.65 以上
+# 会把正常到位误判成没到位；跟"该档空载误差"比就与深度无关了。
+REACHED_DEV = 25
 
 
 class RuaTool:
@@ -216,7 +221,10 @@ class RuaTool:
         #    ② 位置基本没动但电流不低：不是接触（接触会同时给误差和电流），
         #       更像位置反馈失效或目标没送达。
         d_i = s["cur"] - base["cur"]
-        if abs(err) <= REACHED_TOL and s["cur"] < 0.3 * base["cur"]:
+        err_ref = base.get("err")
+        dev = (err - err_ref) if err_ref is not None else None
+        at_target = (abs(dev) <= REACHED_DEV) if dev is not None else (abs(err) <= REACHED_TOL)
+        if at_target and s["cur"] < 0.3 * base["cur"]:
             return self._receipt("uncertain", req, target, s, dropped,
                                  reason=f"位置已到目标，但电流仅 {s['cur']:.0f}（静息水平）："
                                         "腱绳可能断裂或手指被外力托住，不能确认到位")
@@ -230,9 +238,11 @@ class RuaTool:
                                  reason=f"电流 {s['cur']:.0f} 超过空载 {base['cur']:.0f}"
                                         f"+Δ{base['delta']:.0f}")
 
-        if abs(err) <= REACHED_TOL:
+        if at_target:
+            why = (f"误差 {err:+.0f} 与该档空载误差 {err_ref:+.0f} 相差 {dev:+.0f} ≤ {REACHED_DEV}"
+                   if dev is not None else f"误差 {err:+.0f} ≤ {REACHED_TOL}")
             return self._receipt("reached", req, target, s, dropped,
-                                 reason=f"误差 {err:+.0f} ≤ {REACHED_TOL}，电流未超阈值")
+                                 reason=f"{why}，电流未超阈值")
 
         # 7) 误差大但电流没升 —— 最危险的组合：既没到位，也没有接触证据
         return self._receipt("uncertain", req, target, s, dropped,
@@ -250,6 +260,7 @@ class RuaTool:
             "err": (target - s["pos"]) if s["pos"] is not None else None,
             "cur": s["cur"],
             "I0": base.get("cur"),
+            "err_free": base.get("err"),
             "delta": base.get("delta"),
             "margin": round(base["margin"], 3) if base.get("margin") is not None else None,
             "temp": s["temp"],
@@ -292,7 +303,7 @@ def main():
         print(json.dumps(r, ensure_ascii=False))
     else:
         print(f"\n回执 {r['receipt'].upper()}")
-        for k in ("depth", "target_raw", "pos_raw", "err", "cur", "I0", "delta", "margin", "temp"):
+        for k in ("depth", "target_raw", "pos_raw", "err", "err_free", "cur", "I0", "delta", "margin", "temp"):
             print(f"  {k:10s} {r[k]}")
         print(f"  reason     {r['reason']}")
 
