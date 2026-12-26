@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+build/
+.pio/
+.idea/
+.idea_backup*/
+.workbuddy-ai/
+.env
+.env.*
+!.env.example
