@@ -32,21 +32,24 @@ from hand_hal import SerialHand, HandError, NAME2ID, ID2NAME
 
 # 协议第 3 节：uncertain 的电流门槛（占力矩上限比例）
 UNCERTAIN_FRAC = 0.85
-# 静息电流判据：低于这个值视为"根本没出力"
-REST_CUR = 25
+# 静息电流：手指停在起点时距标定起点还有 6–8 counts，舵机一直输出 35–50 的保持电流，
+# 所以"没出力"不是电流≈0，而是电流明显低于任何目标档的空载电流
+REST_CUR = 100
+# 位置判"还在起点"的容差（实测静息位置距起点 6–8 counts）
+POS_AT_START = 20
 # 到位判据：误差 ≤ 这个 counts 视为到位（hand_hal 默认 tol=80，这里更严）
 REACHED_TOL = 40
 
 
 class RuaTool:
     def __init__(self, port="COM10", torque=400, baseline=None, joint="index",
-                 verbose=False, drop_first=False):
+                 verbose=False, drop_first=False, drop_count=None):
         self.joint = joint
         self.sid = NAME2ID[joint]
         self.torque = torque
         self.verbose = verbose
-        self.drop_first = drop_first
-        self._dropped = False
+        self.drop_count = int(drop_count) if drop_count is not None else (1 if drop_first else 0)
+        self._dropped = 0
         self.hand = SerialHand(port, torque=torque, tol=REACHED_TOL, verbose=verbose)
         if self.sid not in self.hand.cal:
             raise HandError(f"{joint}（ID {self.sid}）未标定")
@@ -58,12 +61,26 @@ class RuaTool:
     # ---------- 基线 ----------
     def _load_baseline(self, path):
         if path is None:
-            cands = sorted(glob.glob("runs/rua_baseline_*.json"))
-            if not cands:
-                print("⚠ 没有空载基线：接触判据不可用，所有回执只会是 reached / not_executed")
+            # 自动挑：只认同一根手指的基线（runs/ 里混着食指/中指/无名指的表，
+            # 直接取最新一份会拿无名指的 I0 去判食指，已踩过这个坑）
+            cands = sorted(glob.glob("runs/rua_baseline_*.json"), reverse=True)
+            pick = None
+            for p in cands:
+                try:
+                    d = json.load(open(p, encoding="utf-8-sig"))
+                except Exception:
+                    continue
+                if d.get("joint") == self.joint:
+                    pick = p
+                    break
+            if pick is None:
+                print(f"⚠ 没有 {self.joint} 的空载基线：接触判据不可用，"
+                      "所有回执只会是 reached / not_executed")
                 return {}
-            path = cands[-1]
-        d = json.load(open(path, encoding="utf-8"))
+            path = pick
+        d = json.load(open(path, encoding="utf-8-sig"))
+        if d.get("joint") != self.joint:
+            raise HandError(f"基线 {path} 是 {d.get('joint')} 的，不能用来判 {self.joint}")
         self.baseline_path = path
         tbl = {}
         for r in d.get("summary", []):
@@ -80,7 +97,11 @@ class RuaTool:
         k = min(self.base, key=lambda d: abs(d - depth))
         if abs(k - depth) > 0.06:      # 超过 6% 行程就不外推
             return None
-        return self.base[k]
+        b = dict(self.base[k])
+        # 余量按"这次实际用的力矩上限"重算：基线文件里的 margin 是当时那次力矩下记的，
+        # 换成更小的力矩后余量会变小，必须跟着变，否则会误报 reached
+        b["margin"] = b["cur"] / float(self.torque)
+        return b
 
     def to_raw(self, depth):
         return int(round(self.start + self.span * depth))
@@ -89,6 +110,16 @@ class RuaTool:
         return (raw - self.start) / self.span
 
     # ---------- 采样 ----------
+    def _deliver(self, target):
+        """下发目标；故障注入时吞掉前 drop_count 次，返回是否真的发出去了。"""
+        if self._dropped < self.drop_count:
+            self._dropped += 1
+            if self.verbose:
+                print(f"[rua_tool] 故障注入：丢弃第 {self._dropped} 次目标下发")
+            return False
+        self.hand._send({self.sid: target})
+        return True
+
     def _sample(self, dwell):
         t0 = time.time()
         pos, cur, temp, n_read = [], [], [], 0
@@ -96,9 +127,11 @@ class RuaTool:
             t = time.time() - t0
             r = self.hand._read_win(self.sid, timeout=0.4)
             n_read += 1
-            if r and r.get("cur") is not None and r["cur"] > 0 and t >= dwell * 0.5:
+            # 电流符号 = 舵机出力方向（食指正、中指负），只有 -1 是读失败哨兵；
+            # 统一取绝对值，与基线和 Δ 的口径一致
+            if r and r.get("cur") is not None and r["cur"] != -1 and t >= dwell * 0.5:
                 pos.append(r["pos"])
-                cur.append(r["cur"])
+                cur.append(abs(r["cur"]))
                 if r.get("temp") is not None and 0 < r["temp"] < 120:
                     temp.append(r["temp"])
             time.sleep(0.06)
@@ -122,16 +155,11 @@ class RuaTool:
 
         target = self.to_raw(req)
 
-        # 2) 故障注入（场景 S5）
-        dropped = False
-        if self.drop_first and not self._dropped:
-            self._dropped = True
-            dropped = True
-
+        # 2) 故障注入（场景 S5）：--drop-first 丢 1 次（重发后恢复），
+        #    --drop-count 2 丢 2 次（重发也丢 → 应返回 not_executed）
         self.hand._send({self.sid: self.start})
         time.sleep(1.0)
-        if not dropped:
-            self.hand._send({self.sid: target})
+        dropped = not self._deliver(target)
         s = self._sample(dwell)
 
         # 3) 未执行：电流在静息水平，位置没离开起点
@@ -139,14 +167,15 @@ class RuaTool:
         #    情况会被误判成 reached（实测假数据里 depth 0.30 配 cur=5 就撞过这个坑）。
         def _no_effort(s):
             return (s["cur"] is not None and s["cur"] < REST_CUR and
-                    s["pos"] is not None and abs(s["pos"] - self.start) < 5)
+                    s["pos"] is not None and abs(s["pos"] - self.start) < POS_AT_START)
 
         # 用"第一次采样"的结果判未执行：重发之后如果还是没动，说明不是丢包而是硬件问题
         s_first = s
         if retry and _no_effort(s_first):
             if self.verbose:
                 print("[rua_tool] 判为未执行，重发一次")
-            self.hand._send({self.sid: target})
+            if not self._deliver(target):
+                dropped = True
             s2 = self._sample(dwell)
             if not _no_effort(s2):
                 s = s2
@@ -187,11 +216,11 @@ class RuaTool:
         #    ② 位置基本没动但电流不低：不是接触（接触会同时给误差和电流），
         #       更像位置反馈失效或目标没送达。
         d_i = s["cur"] - base["cur"]
-        if abs(err) <= REACHED_TOL and s["cur"] < REST_CUR:
+        if abs(err) <= REACHED_TOL and s["cur"] < 0.3 * base["cur"]:
             return self._receipt("uncertain", req, target, s, dropped,
                                  reason=f"位置已到目标，但电流仅 {s['cur']:.0f}（静息水平）："
                                         "腱绳可能断裂或手指被外力托住，不能确认到位")
-        if abs(err) > 0.5 * abs(target - self.start) and s["cur"] >= REST_CUR:
+        if abs(err) > 0.5 * abs(target - self.start) and s["cur"] >= 0.3 * base["cur"]:
             return self._receipt("uncertain", req, target, s, dropped,
                                  reason=f"位置几乎没动（误差 {err:+.0f}），但电流 {s['cur']:.0f} "
                                         "不低：疑似位置反馈失效或目标未送达")
@@ -247,11 +276,13 @@ def main():
     ap.add_argument("--dwell", type=float, default=4.0)
     ap.add_argument("--baseline", default=None)
     ap.add_argument("--drop-first", action="store_true")
+    ap.add_argument("--drop-count", type=int, default=None, help="丢多少次目标下发（2 次 → 应返回 not_executed）")
     ap.add_argument("--json", action="store_true", help="只输出 JSON（给 agent 的形态）")
     a = ap.parse_args()
 
     t = RuaTool(a.port, torque=a.torque, baseline=a.baseline,
-                joint=a.joint, verbose=not a.json, drop_first=a.drop_first)
+                joint=a.joint, verbose=not a.json, drop_first=a.drop_first,
+                drop_count=a.drop_count)
     try:
         r = t.close_to(a.depth, dwell=a.dwell)
     finally:
